@@ -1,0 +1,7 @@
+fastapi
+uvicorn
+pydantic
+tiktoken
+python-dotenv
+openai
+google-generativeai

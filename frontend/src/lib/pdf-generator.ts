@@ -1,0 +1,186 @@
+import { jsPDF } from "jspdf";
+
+type SummaryData = {
+  overview: string;
+  key_concepts: Array<{ term: string; explanation: string }>;
+  important_points: string[];
+  definitions: Array<{ term: string; definition: string }>;
+};
+
+type PdfMetadata = {
+  chapterTitle: string;
+  courseName: string;
+  instructorName: string;
+  semesterName: string;
+};
+
+export async function generateSummaryPdf(summary: SummaryData, metadata: PdfMetadata) {
+  const doc = new jsPDF({
+    orientation: "portrait",
+    unit: "mm",
+    format: "a4",
+  });
+
+  const margin = 20;
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const contentWidth = pageWidth - margin * 2;
+  let y = margin;
+
+  // --- Helper Functions ---
+  const checkPageEnd = (neededHeight: number) => {
+    if (y + neededHeight > 270) {
+      doc.addPage();
+      y = margin;
+      return true;
+    }
+    return false;
+  };
+
+  const addLine = (spacing = 5) => {
+    y += spacing;
+  };
+
+  // --- Header ---
+  doc.setFillColor(21, 128, 61); // Emerald Green
+  doc.rect(0, 0, pageWidth, 40, "F");
+
+  doc.setTextColor(255, 255, 255);
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(22);
+  doc.text("UniMind Study Guide", margin, 20);
+
+  doc.setFontSize(10);
+  doc.setFont("helvetica", "normal");
+  doc.text(`${metadata.courseName} | ${metadata.semesterName}`, margin, 28);
+  doc.text(`Instructor: ${metadata.instructorName}`, margin, 33);
+
+  y = 55;
+
+  // --- Title Section ---
+  doc.setTextColor(30, 41, 59);
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(18);
+  const titleLines = doc.splitTextToSize(metadata.chapterTitle, contentWidth);
+  doc.text(titleLines, margin, y);
+  y += (titleLines.length * 8) + 5;
+
+  doc.setDrawColor(226, 232, 240);
+  doc.line(margin, y, pageWidth - margin, y);
+  y += 10;
+
+  // --- Section: Overview ---
+  doc.setTextColor(21, 128, 61);
+  doc.setFontSize(12);
+  doc.text("OVERVIEW", margin, y);
+  y += 6;
+
+  doc.setTextColor(71, 85, 105);
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(11);
+  const overviewLines = doc.splitTextToSize(summary.overview, contentWidth);
+  doc.text(overviewLines, margin, y);
+  y += (overviewLines.length * 6) + 12;
+
+  // --- Section: Key Concepts ---
+  if (summary.key_concepts.length > 0) {
+    checkPageEnd(20);
+    doc.setTextColor(21, 128, 61);
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(12);
+    doc.text("KEY CONCEPTS", margin, y);
+    y += 8;
+
+    summary.key_concepts.forEach((concept) => {
+      const explanationLines = doc.splitTextToSize(concept.explanation, contentWidth - 10);
+      const heightNeeded = (explanationLines.length * 5) + 10;
+      
+      checkPageEnd(heightNeeded);
+
+      doc.setFillColor(248, 250, 252);
+      doc.rect(margin, y, contentWidth, heightNeeded, "F");
+      
+      doc.setTextColor(30, 41, 59);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(10);
+      doc.text(concept.term, margin + 5, y + 6);
+      
+      doc.setTextColor(71, 85, 105);
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(10);
+      doc.text(explanationLines, margin + 5, y + 12);
+      
+      y += heightNeeded + 4;
+    });
+    y += 8;
+  }
+
+  // --- Section: Important Points ---
+  if (summary.important_points.length > 0) {
+    checkPageEnd(20);
+    doc.setTextColor(21, 128, 61);
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(12);
+    doc.text("CRITICAL TAKEAWAYS", margin, y);
+    y += 8;
+
+    summary.important_points.forEach((point) => {
+      const pointLines = doc.splitTextToSize(`• ${point}`, contentWidth);
+      checkPageEnd(pointLines.length * 6);
+      
+      doc.setTextColor(71, 85, 105);
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(10);
+      doc.text(pointLines, margin, y);
+      y += (pointLines.length * 6) + 2;
+    });
+    y += 8;
+  }
+
+  // --- Section: Definitions ---
+  if (summary.definitions.length > 0) {
+    checkPageEnd(20);
+    doc.setTextColor(21, 128, 61);
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(12);
+    doc.text("CORE DEFINITIONS", margin, y);
+    y += 8;
+
+    summary.definitions.forEach((def) => {
+      const defLines = doc.splitTextToSize(def.definition, contentWidth - 40);
+      const heightNeeded = Math.max(8, defLines.length * 5 + 4);
+      
+      checkPageEnd(heightNeeded);
+      
+      doc.setTextColor(30, 41, 59);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(10);
+      doc.text(def.term, margin, y + 5);
+      
+      doc.setTextColor(71, 85, 105);
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(10);
+      doc.text(defLines, margin + 40, y + 5);
+      
+      y += heightNeeded + 2;
+      doc.setDrawColor(241, 245, 249);
+      doc.line(margin, y, pageWidth - margin, y);
+      y += 4;
+    });
+  }
+
+  // --- Footer ---
+  const totalPages = (doc as any).internal.getNumberOfPages();
+  for (let i = 1; i <= totalPages; i++) {
+    doc.setPage(i);
+    doc.setFontSize(8);
+    doc.setTextColor(148, 163, 184);
+    doc.text(
+      `Generated by UniMind AI | Page ${i} of ${totalPages} | ${new Date().toLocaleDateString()}`,
+      pageWidth / 2,
+      285,
+      { align: "center" }
+    );
+  }
+
+  doc.save(`${metadata.chapterTitle.replace(/[^a-z0-9]/gi, "_")}_Summary.pdf`);
+}

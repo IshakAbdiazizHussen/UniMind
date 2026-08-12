@@ -1,0 +1,205 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  STUDENT
+  TEACHER
+}
+
+enum ChapterStatus {
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+model Faculty {
+  id              String           @id @default(uuid()) @db.Uuid
+  name            String           @unique
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+  semesters       Semester[]       @relation("FacultySemesters")
+  users           User[]           @relation("FacultyUsers")
+  courseTemplates CourseTemplate[] @relation("FacultyCourseTemplates")
+}
+
+model Semester {
+  id              String           @id @default(uuid()) @db.Uuid
+  name            String
+  facultyId       String           @db.Uuid
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+  faculty         Faculty          @relation("FacultySemesters", fields: [facultyId], references: [id])
+  courseInstances CourseInstance[] @relation("SemesterCourseInstances")
+  students        User[]           @relation("SemesterStudents")
+
+  @@unique([name, facultyId])
+  @@index([facultyId])
+}
+
+model User {
+  id                    String           @id @default(uuid()) @db.Uuid
+  fullName              String
+  avatarUrl             String?
+  email                 String           @unique
+  passwordHash          String
+  role                  UserRole
+  facultyId             String           @db.Uuid
+  semesterId            String?          @db.Uuid
+  createdAt             DateTime         @default(now())
+  updatedAt             DateTime         @updatedAt
+  faculty               Faculty          @relation("FacultyUsers", fields: [facultyId], references: [id])
+  semester              Semester?        @relation("SemesterStudents", fields: [semesterId], references: [id])
+  taughtCourseInstances CourseInstance[] @relation("TeacherCourseInstances")
+  enrollments           CourseEnrollment[]
+
+  @@index([facultyId])
+  @@index([semesterId])
+  @@index([role])
+}
+
+model CourseTemplate {
+  id              String           @id @default(uuid()) @db.Uuid
+  name            String
+  facultyId       String           @db.Uuid
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+  faculty         Faculty          @relation("FacultyCourseTemplates", fields: [facultyId], references: [id])
+  courseInstances CourseInstance[] @relation("TemplateCourseInstances")
+
+  @@unique([name, facultyId])
+}
+
+model CourseInstance {
+  id               String         @id @default(uuid()) @db.Uuid
+  courseTemplateId String         @db.Uuid
+  semesterId       String         @db.Uuid
+  teacherId        String         @db.Uuid
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+  courseTemplate   CourseTemplate @relation("TemplateCourseInstances", fields: [courseTemplateId], references: [id])
+  semester         Semester       @relation("SemesterCourseInstances", fields: [semesterId], references: [id])
+  teacher          User           @relation("TeacherCourseInstances", fields: [teacherId], references: [id])
+  chapters         Chapter[]      @relation("CourseInstanceChapters")
+  enrollments      CourseEnrollment[]
+
+  @@unique([courseTemplateId, semesterId, teacherId])
+  @@index([semesterId])
+  @@index([teacherId])
+  @@index([courseTemplateId, semesterId])
+}
+
+model CourseEnrollment {
+  id               String         @id @default(uuid()) @db.Uuid
+  studentId        String         @db.Uuid
+  courseInstanceId String         @db.Uuid
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+  student          User           @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  courseInstance   CourseInstance @relation(fields: [courseInstanceId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, courseInstanceId])
+  @@index([studentId])
+  @@index([courseInstanceId])
+}
+
+model Chapter {
+  id               String          @id @default(uuid()) @db.Uuid
+  title            String
+  filePath         String
+  status           ChapterStatus   @default(PROCESSING)
+  isPublished      Boolean         @default(false)
+  courseInstanceId String          @db.Uuid
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+  courseInstance   CourseInstance  @relation("CourseInstanceChapters", fields: [courseInstanceId], references: [id])
+  summary          Summary?
+  mindMap          MindMap?
+  videoRecommendations ChapterVideoRecommendation?
+  quiz             Quiz?
+  shares           ChapterShare[]
+  documentChunks   DocumentChunk[]
+
+  @@index([courseInstanceId])
+}
+
+model ChapterShare {
+  id                      String   @id @default(uuid()) @db.Uuid
+  chapterId               String   @db.Uuid
+  shareId                 String   @unique
+  isActive                Boolean  @default(true)
+  whatsappGroupInviteUrl  String?
+  createdBy               String   @db.Uuid
+  createdAt               DateTime @default(now())
+  chapter                 Chapter  @relation(fields: [chapterId], references: [id], onDelete: Cascade)
+
+  @@index([chapterId])
+  @@index([createdBy])
+}
+
+model Summary {
+  id           String   @id @default(uuid()) @db.Uuid
+  chapterId    String   @unique @db.Uuid
+  content      String   @db.Text
+  modelUsed    String?
+  tokenUsage   Int?
+  generationMs Int?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  chapter      Chapter  @relation(fields: [chapterId], references: [id], onDelete: Cascade)
+}
+
+model MindMap {
+  id           String   @id @default(uuid()) @db.Uuid
+  chapterId    String   @unique @db.Uuid
+  content      Json     @db.JsonB
+  modelUsed    String?
+  tokenUsage   Int?
+  generationMs Int?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  chapter      Chapter  @relation(fields: [chapterId], references: [id], onDelete: Cascade)
+}
+
+model ChapterVideoRecommendation {
+  id        String   @id @default(uuid()) @db.Uuid
+  chapterId String   @unique @db.Uuid
+  provider  String   @default("youtube")
+  content   Json     @db.JsonB
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  chapter   Chapter  @relation(fields: [chapterId], references: [id], onDelete: Cascade)
+}
+
+model Quiz {
+  id        String   @id @default(uuid()) @db.Uuid
+  chapterId String   @unique @db.Uuid
+  content   Json     @db.JsonB
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  chapter   Chapter  @relation(fields: [chapterId], references: [id], onDelete: Cascade)
+}
+
+model DocumentChunk {
+  id        String                     @id @default(uuid()) @db.Uuid
+  chapterId String                     @db.Uuid
+  position  Int
+  content   String                     @db.Text
+  embedding Unsupported("vector(1536)")
+  createdAt DateTime                   @default(now())
+  chapter   Chapter                    @relation(fields: [chapterId], references: [id], onDelete: Cascade)
+
+  // NOTE: Prisma does not create vector indexes automatically.
+  // Add a raw SQL migration step:
+  // CREATE INDEX document_chunks_embedding_idx
+  // ON "DocumentChunk"
+  // USING ivfflat (embedding vector_cosine_ops)
+  // WITH (lists = 100);
+
+  @@unique([chapterId, position])
+  @@index([chapterId])
+}
